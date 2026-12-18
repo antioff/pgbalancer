@@ -1,5 +1,7 @@
 %define PG_VER @pgver@
-%define PG_NUM %(echo %PG_VER | tail -c 3)
+%define PG_NUM %(echo %PG_VER | sed 's/^postgres\(ql\|pro-1c-\)\([0-9]*\).*/\2/')
+# 1C edition from p11 (postgresqlNN-1C): its libpq/ecpg packages are libpq5-NN-1C-devel
+%define PG_1C %(echo %PG_VER | grep -q -- "-1C$" && echo "-1C" || :)
 %define PG_PREFIX %([[ %PG_VER =~ "pro" ]] && echo "/opt/pgpro/1c-%PG_NUM" || echo "%_usr")
 %define PG_LIB %([[ %PG_VER =~ "pro" ]] && echo "%PG_PREFIX/lib" || echo "%_libdir/pgsql")
 %define PG_DATADIR %([[ %PG_VER =~ "pro" ]] && echo "%PG_PREFIX/share" || echo "%_datadir/pgsql")
@@ -31,7 +33,7 @@ BuildRequires:  flex bison
 %if %PG_PRO
 BuildRequires:  %PG_VER-devel
 %else
-BuildRequires:  %PG_VER-server-devel libpq5-%PG_NUM-devel
+BuildRequires:  %PG_VER-server-devel libpq5-%PG_NUM%PG_1C-devel
 %endif
 
 Requires:       %PG_VER-server

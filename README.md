@@ -2,12 +2,13 @@
 
 pgbalancer (github.com/pgElephant/pgBalancer): пул соединений и балансировщик
 нагрузки PostgreSQL, форк pgpool-II с REST API, MQTT и утилитой `bctl`.
-Из одного репозитория собираются пакеты под три сервера PostgreSQL:
+Из одного репозитория собираются пакеты под четыре сервера PostgreSQL:
 
 | Вариант (`.gear/variants`) | Пакет | Сервер |
 |---|---|---|
 | `postgresql17` | `postgresql17-pgbalancer` | PostgreSQL 17 из p11 |
 | `postgresql18` | `postgresql18-pgbalancer` | PostgreSQL 18 из p11 |
+| `postgresql18-1C` | `postgresql18-1C-pgbalancer` | PostgreSQL 18 для 1С из p11 (postgresql18-1C) |
 | `postgrespro-1c-18` | `postgrespro-1c-18-pgbalancer` | Postgres Pro 1C 18 (repo.postgrespro.ru) |
 
 ## Что внутри
