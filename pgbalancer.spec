@@ -9,6 +9,9 @@
 %define sname pgbalancer
 # upstream: pcp_stubs.c and recovery.c disagree on pcp_worker_wakeup_request (LTO error)
 %define optflags_lto %nil
+%if %PG_PRO
+%set_verify_elf_method rpath=relaxed
+%endif
 
 Name:           %PG_VER-%sname
 Summary:        Modern PostgreSQL %{PG_VER} connection pooler with REST API and YAML configuration
@@ -71,9 +74,13 @@ export PG_INCLUDE=$($PG_CONFIG --includedir)
 export PG_LIB=$($PG_CONFIG --libdir)
 
 %autoreconf
+%if %PG_PRO
+# Postgres Pro keeps libpq in %PG_PREFIX/lib (not in ld.so path): link with rpath to it
+export LDFLAGS="$LDFLAGS -Wl,-rpath,%PG_PREFIX/lib"
+%endif
 %configure \
     --disable-static \
-    --disable-rpath \
+    $([ %PG_PRO -eq 1 ] || echo --disable-rpath) \
     --sysconfdir=%_sysconfdir/%sname \
     --with-pgsql=%PG_PREFIX \
     --with-pgsql-includedir=$($PG_CONFIG --includedir) \
