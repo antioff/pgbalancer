@@ -5,6 +5,8 @@
 %define PG_DATADIR %([[ %PG_VER =~ "pro" ]] && echo "%PG_PREFIX/share" || echo "%_datadir/pgsql")
 %define PG_PRO %([[ %PG_VER =~ "pro" ]] && echo 1 || echo 0)
 %define sname pgbalancer
+# upstream: pcp_stubs.c and recovery.c disagree on pcp_worker_wakeup_request (LTO error)
+%define optflags_lto %nil
 
 Name:           %PG_VER-%sname
 Summary:        Modern PostgreSQL %{PG_VER} connection pooler with REST API and YAML configuration
