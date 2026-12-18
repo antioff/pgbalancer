@@ -26,12 +26,15 @@ BuildRequires:  libldap-devel
 BuildRequires:  libcurl-devel
 BuildRequires:  libjson-c-devel
 BuildRequires:  libpaho-mqtt-devel
-BuildRequires:  libpq5-%PG_NUM-devel
 BuildRequires:  libyaml-devel
 BuildRequires:  flex bison
-BuildRequires:  %([ %PG_PRO -eq 1 ] && echo "%PG_VER-devel" || echo "%PG_VER-server-devel")
+%if %PG_PRO
+BuildRequires:  %PG_VER-devel
+%else
+BuildRequires:  %PG_VER-server-devel libpq5-%PG_NUM-devel
+%endif
 
-Requires:       %([ %PG_PRO -eq 1 ] && echo "%PG_VER" || echo "%PG_VER-server")
+Requires:       %PG_VER-server
 # pg_md5, pg_enc, pgproto, wd_cli, watchdog_setup are the same files as in pgpool-II
 Conflicts:      %PG_VER-pgpool-II
 
@@ -70,6 +73,9 @@ export PG_LIB=$($PG_CONFIG --libdir)
     --disable-static \
     --disable-rpath \
     --sysconfdir=%_sysconfdir/%sname \
+    --with-pgsql=%PG_PREFIX \
+    --with-pgsql-includedir=$($PG_CONFIG --includedir) \
+    --with-pgsql-libdir=$($PG_CONFIG --libdir) \
     --with-openssl \
     --with-pam \
     --with-ldap
