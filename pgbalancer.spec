@@ -26,7 +26,7 @@ BuildRequires:  libjson-c-devel
 BuildRequires:  libpaho-mqtt-devel
 BuildRequires:  libpq5-%PG_NUM-devel
 BuildRequires:  libyaml-devel
-BuildRequires:  flex
+BuildRequires:  flex bison
 BuildRequires:  %([ %PG_PRO -eq 1 ] && echo "%PG_VER-devel" || echo "%PG_VER-server-devel")
 
 Requires:       %([ %PG_PRO -eq 1 ] && echo "%PG_VER" || echo "%PG_VER-server")
@@ -70,7 +70,8 @@ export PG_LIB=$($PG_CONFIG --libdir)
     --with-pam \
     --with-ldap
 
-%make_build PG_CONFIG=$PG_CONFIG
+# parser sources (gram.c/gram.h) are generated, parallel make races
+%make_build -j1 PG_CONFIG=$PG_CONFIG
 %make_build PG_CONFIG=$PG_CONFIG -C bctl
 
 %install
