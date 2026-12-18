@@ -113,6 +113,7 @@ useradd -r -g %sname -d %_localstatedir/%sname -s /dev/null \
 %changelog
 * Fri Dec 18 2026 antioff <nobody@altlinux.org> 1.0.0-alt2
 - p11 only: drop p10 _FORTIFY_SOURCE switch, use libpq5-NN-devel
+- variants: postgresql17, postgresql18, postgresql18-1C, postgrespro-1c-18
 - fix undefined PG_CONFIG, use %%configure/%%makeinstall_std
 - create user in %%pre, own dirs via %%attr, drop manual Requires
 
