@@ -201,7 +201,6 @@ EOF
 chmod +x pgpro_repo.sh
 ############
 cat > "update.sh" << \EOF
-  GNU nano 7.2                                                                                                  ./update.sh                                                                                                  Изменён  
 #!/bin/sh
 
 git add -A
@@ -235,6 +234,7 @@ git commit -m "Update Vendor $TAG"
 
 gear-create-tag -n "postgrespro-1c-18" -s pgver=postgrespro-1c-18
 gear-create-tag -n "postgresql17" -s pgver=postgresql17
+gear-create-tag -n "postgresql18" -s pgver=postgresql18
 git add -A
 git commit -m "Add specsubst tags"
 

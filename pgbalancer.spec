@@ -3,12 +3,13 @@
 %define PG_PREFIX %([[ %PG_VER =~ "pro" ]] && echo "/opt/pgpro/1c-%PG_NUM" || echo "%_usr")
 %define PG_LIB %([[ %PG_VER =~ "pro" ]] && echo "%PG_PREFIX/lib" || echo "%_libdir/pgsql")
 %define PG_DATADIR %([[ %PG_VER =~ "pro" ]] && echo "%PG_PREFIX/share" || echo "%_datadir/pgsql")
+%define PG_PRO %([[ %PG_VER =~ "pro" ]] && echo 1 || echo 0)
 %define sname pgbalancer
 
 Name:           %PG_VER-%sname
 Summary:        Modern PostgreSQL %{PG_VER} connection pooler with REST API and YAML configuration
 Version:        1.0.0
-Release:        alt1
+Release:        alt2
 Packager:	antioff <nobody@altlinux.org>
 License:        MIT
 URL:            https://github.com/pgelephant/pgbalancer
@@ -17,34 +18,24 @@ Group:          Databases
 Source0: %sname-%version.tar
 Patch0: %sname-%version-%release.patch
 
-BuildRequires:  autoconf
-BuildRequires:  automake
-BuildRequires:  libtool
-BuildRequires:  openssl-devel
-BuildRequires:  pam-devel
-BuildRequires:  openldap-devel
+BuildRequires:  libssl-devel
+BuildRequires:  libpam0-devel
+BuildRequires:  libldap-devel
 BuildRequires:  libcurl-devel
 BuildRequires:  libjson-c-devel
-BuildRequires:  libpaho-mqtt1
 BuildRequires:  libpaho-mqtt-devel
-BuildRequires:  libpq-devel
-BuildRequires:  gcc
-BuildRequires:  make
+BuildRequires:  libpq5-%PG_NUM-devel
 BuildRequires:  libyaml-devel
 BuildRequires:  flex
-BuildRequires:  %([[ %PG_VER =~ "pro" ]] && echo "%PG_VER-devel" || echo "%PG_VER-server-devel")
+BuildRequires:  %([ %PG_PRO -eq 1 ] && echo "%PG_VER-devel" || echo "%PG_VER-server-devel")
 
-
-Requires:       libyaml2
-Requires:       openssl
-Requires:       libpq5
-Requires:       %PG_VER-server
+Requires:       %([ %PG_PRO -eq 1 ] && echo "%PG_VER" || echo "%PG_VER-server")
 
 
 %description
 pgbalancer is a modern, production-ready PostgreSQL connection pooler and load
 balancer built as a fork of pgpool-II. It provides a comprehensive REST API,
-professional CLI tool (bctl), a
+professional CLI tool (bctl) and YAML configuration.
 Features:
 - Modern REST API with 17 endpoints for complete cluster control
 - Unified CLI tool (bctl) replacing fragmented pcp_* commands
@@ -62,54 +53,56 @@ Features:
 
 %setup -q -n %sname-%version
 %autopatch -p1
+# upstream hardcodes -D_FORTIFY_SOURCE=2, p11 optflags use level 3
+sed -i 's/-D_FORTIFY_SOURCE=2/-D_FORTIFY_SOURCE=3/' bctl/Makefile.am
 
 %build
-
+export PG_CONFIG=%PG_PREFIX/bin/pg_config
 export PG_INCLUDE=$($PG_CONFIG --includedir)
 export PG_LIB=$($PG_CONFIG --libdir)
 
 %autoreconf
-
-./configure \
+%configure \
+    --disable-static \
     --disable-rpath \
+    --sysconfdir=%_sysconfdir/%sname \
     --with-openssl \
     --with-pam \
     --with-ldap
 
-make PG_CONFIG=%PG_PREFIX/bin/pg_config
-
-[[ $(cat /etc/os-release | grep VERSION_ID | cut -d"=" -f2| cut -d. -f1) == "10" ]] && sed -i 's/-D_FORTIFY_SOURCE=3/-D_FORTIFY_SOURCE=2/g' bctl/Makefile.am || sed -i 's/-D_FORTIFY_SOURCE=2/-D_FORTIFY_SOURCE=3/g' bctl/Makefile.am
-make PG_CONFIG=%PG_PREFIX/bin/pg_config -C bctl
+%make_build PG_CONFIG=$PG_CONFIG
+%make_build PG_CONFIG=$PG_CONFIG -C bctl
 
 %install
-make prefix=%buildroot%_usr install
-mkdir -p %buildroot{%_sysconfdir/%sname,%_logdir/%sname,%_runtimedir/%sname,%_libdir/%sname}
-find "src" -name "*.a" -exec cp -v {} "%buildroot%_libdir/%sname/" \;
-cp -Rf %buildroot/usr/etc/* %buildroot%_sysconfdir/%sname/
-install -m 644 src/sample/pgbalancer.conf.sample %{buildroot}/etc/pgbalancer/pgbalancer.conf.sample
-cp bctl/bctl %{buildroot}%_bindir/
+%makeinstall_std
+mkdir -p %buildroot{%_logdir/%sname,%_runtimedir/%sname,%_localstatedir/%sname}
+install -m 644 src/sample/pgbalancer.conf.sample %buildroot%_sysconfdir/%sname/pgbalancer.conf.sample
+install -m 755 bctl/bctl %buildroot%_bindir/
+rm -f %buildroot%_libdir/*.{a,la}
 
+
+%pre
+groupadd -r -f %sname >/dev/null 2>&1 ||:
+useradd -r -g %sname -d %_localstatedir/%sname -s /dev/null \
+	-c "pgBalancer daemon" %sname >/dev/null 2>&1 ||:
 
 %files
 %doc README.md
 %dir %_sysconfdir/%sname
-%dir %_logdir/%sname
-%dir %_runtimedir/%sname
-%dir %_libdir/%sname
+%config(noreplace) %_sysconfdir/%sname/*
+%attr(750,%sname,%sname) %dir %_logdir/%sname
+%attr(750,%sname,%sname) %dir %_runtimedir/%sname
+%attr(750,%sname,%sname) %dir %_localstatedir/%sname
 %_bindir/*
-%_sysconfdir/%sname/*
-%_datadir/%sname/*
-%_libdir/%sname/*
-
-%post
-# Create pgbalancer user if doesn't exist
-if ! id -u pgbalancer >/dev/null 2>&1; then
-    useradd -r -d /var/lib/pgbalancer -s /bin/bash pgbalancer
-fi
-# Set permissions
-chown -R pgbalancer:pgbalancer /var/log/pgbalancer /var/run/pgbalancer
+%_datadir/%sname
+%_libdir/*.so*
 
 %changelog
+* Fri Dec 18 2026 antioff <nobody@altlinux.org> 1.0.0-alt2
+- p11 only: drop p10 _FORTIFY_SOURCE switch, use libpq5-NN-devel
+- fix undefined PG_CONFIG, use %%configure/%%makeinstall_std
+- create user in %%pre, own dirs via %%attr, drop manual Requires
+
 * Wed Feb 04 2026 antioff <nobody@altlinux.org> 1.0.0-alt1
 - Initial gear
 * Thu Oct 24 2024 pgElephant Team <team@pgelephant.org> - 1.0.0-1
