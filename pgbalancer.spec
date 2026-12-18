@@ -98,7 +98,7 @@ useradd -r -g %sname -d %_localstatedir/%sname -s /dev/null \
 %attr(750,%sname,%sname) %dir %_localstatedir/%sname
 %_bindir/*
 %_datadir/%sname
-%_libdir/*.so*
+
 
 %changelog
 * Fri Dec 18 2026 antioff <nobody@altlinux.org> 1.0.0-alt2
