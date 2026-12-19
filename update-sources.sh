@@ -10,7 +10,7 @@
 #     (gear-store-tags);
 #  3) ставит в spec Version, Release: alt1 и запись в changelog;
 #  4) с ключом -c: gear-commit и сборка всех вариантов из .gear/variants с
-#     выкладкой (~/claude-desktop/git/RPM/build-gear.sh pgbalancer).
+#     выкладкой (~/aflinux/git/RPM/build-gear.sh pgbalancer).
 # Наши правки апстрима (они попадают в патч, правило diff в .gear/rules)
 # остаются в main; при конфликте слияния скрипт останавливается, тогда
 # разрешить конфликт руками и продолжить с шага 3 (см. README.md).
