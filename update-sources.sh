@@ -66,11 +66,14 @@ git tag "v$VER"
 # main: влить апстрим, сохранить теги для gear
 git switch -q main
 git merge -q --no-edit -m "Merge upstream $REF" upstream
-gear-store-tags -ac
 
 # spec
 sed -i "s/^\(Version:[[:space:]]*\).*/\1$VER/; s/^\(Release:[[:space:]]*\).*/\1alt1/" "$SPEC"
-add_changelog -e "- $REF" "$SPEC"
+# changelog и теги апстрима вручную: add_changelog и gear-store-tags не
+# разбирают spec с @pgver@ (specsubst)
+PACKAGER="$(sed -n 's/^Packager:[[:space:]]*//p' "$SPEC")"
+sed -i "/^%changelog/a * $(LC_ALL=C date '+%a %b %d %Y') $PACKAGER $VER-alt1\\n- $REF\\n" "$SPEC"
+echo "$(git rev-parse "v$VER") v$VER" >> .gear/tags/list
 git add -A
 echo "updated to $VER"
 
