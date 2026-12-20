@@ -1,4 +1,4 @@
-# pgbalancer: gear-репозиторий для ALT Linux p11 (AfLinux)
+# pgbalancer: gear-репозиторий для ALT Linux p11 (AltLinux)
 
 pgbalancer (github.com/pgElephant/pgBalancer): пул соединений и балансировщик
 нагрузки PostgreSQL, форк pgpool-II с REST API, MQTT и утилитой `bctl`.
