@@ -33,6 +33,9 @@ static volatile sig_atomic_t s_signal_received = 0;
 static time_t server_start_time;
 static int rest_api_port = 8080;
 
+/* The API has no authentication: listen on the loopback address by default */
+#define REST_API_DEFAULT_HOST "127.0.0.1"
+
 /*
  * Signal handler
  */
@@ -294,6 +297,22 @@ static void http_handler(struct mg_connection *c, int ev, void *ev_data) {
  * Initialize REST API server
  */
 int pgbalancer_rest_api_init(int port) {
+    const char *host = getenv("PGBALANCER_REST_HOST");
+    const char *port_env = getenv("PGBALANCER_REST_PORT");
+
+    if (host == NULL || *host == '\0')
+        host = REST_API_DEFAULT_HOST;
+    if (port_env != NULL && *port_env != '\0') {
+        char *end;
+        long val = strtol(port_env, &end, 10);
+
+        if (*end != '\0' || val < 1 || val > 65535) {
+            fprintf(stderr, "[REST API] Invalid PGBALANCER_REST_PORT: %s\n", port_env);
+            return -1;
+        }
+        port = (int) val;
+    }
+
     rest_api_port = port;
     server_start_time = time(NULL);
     
@@ -301,8 +320,8 @@ int pgbalancer_rest_api_init(int port) {
     
     mg_mgr_init(&mgr);
     
-    char listen_addr[64];
-    snprintf(listen_addr, sizeof(listen_addr), "http://0.0.0.0:%d", rest_api_port);
+    char listen_addr[300];
+    snprintf(listen_addr, sizeof(listen_addr), "http://%s:%d", host, rest_api_port);
     
     fprintf(stderr, "[REST API] Calling mg_http_listen on %s\n", listen_addr);
     
@@ -312,7 +331,7 @@ int pgbalancer_rest_api_init(int port) {
     }
     
     fprintf(stderr, "[REST API] SUCCESS: Server started on port %d\n", rest_api_port);
-    fprintf(stderr, "[REST API] Endpoints available at http://localhost:%d/api/v1/\n", rest_api_port);
+    fprintf(stderr, "[REST API] Endpoints available at http://%s:%d/api/v1/\n", host, rest_api_port);
     
     signal(SIGINT, signal_handler);
     signal(SIGTERM, signal_handler);

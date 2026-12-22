@@ -892,7 +892,10 @@ static void
 rest_api_main(void)
 {
 	int rest_api_port = 8080;  /* Default REST API port */
-	
+
+	/* the parent forks children with signals blocked */
+	POOL_SETMASK(&UnBlockSig);
+
 	ereport(LOG,
 			(errmsg("starting REST API server on port %d", rest_api_port)));
 	
@@ -922,8 +925,9 @@ rest_api_main(void)
 	
 	ereport(LOG,
 			(errmsg("REST API server shutting down")));
-	
-	exit(0);
+
+	/* stopped on request (signal or /control/stop): do not start it again */
+	exit(POOL_EXIT_NO_RESTART);
 }
 
 /*
@@ -1308,6 +1312,13 @@ terminate_all_childrens(int sig)
 		killed_count++;
 	}
 	pcp_pid = 0;
+
+	if (rest_api_pid != 0)
+	{
+		kill(rest_api_pid, sig);
+		killed_count++;
+	}
+	rest_api_pid = 0;
 
 	if (worker_pid != 0)
 	{
@@ -1910,6 +1921,8 @@ process_name_from_pid(pid_t pid)
 {
 	if (pid == pcp_pid)
 		return "PCP child";
+	if (pid == rest_api_pid)
+		return "REST API child";
 	if (pid == worker_pid)
 		return "worker child";
 	if (pool_config->use_watchdog)
@@ -2033,6 +2046,19 @@ reaper(void)
 			}
 			else
 				pcp_pid = 0;
+		}
+
+		/* exiting process was REST API server */
+		else if (pid == rest_api_pid)
+		{
+			found = true;
+			if (restart_child)
+			{
+				rest_api_pid = rest_api_fork_a_child();
+				new_pid = rest_api_pid;
+			}
+			else
+				rest_api_pid = 0;
 		}
 
 		/* exiting process was worker process */

@@ -16,13 +16,16 @@
 Name:           %PG_VER-%sname
 Summary:        Modern PostgreSQL %{PG_VER} connection pooler with REST API and YAML configuration
 Version:        1.0.0
-Release:        alt2
+Release:        alt3
 Packager:	antioff <nobody@altlinux.org>
 License:        MIT
 URL:            https://github.com/pgelephant/pgbalancer
 Group:          Databases
 
 Source0: %sname-%version.tar
+Source1: %sname.service
+Source2: %sname.sysconfig
+Source3: %sname.tmpfiles
 Patch0: %sname-%version-%release.patch
 
 BuildRequires:  libssl-devel
@@ -99,6 +102,11 @@ mkdir -p %buildroot{%_logdir/%sname,%_runtimedir/%sname,%_localstatedir/%sname}
 install -m 644 src/sample/pgbalancer.conf.sample %buildroot%_sysconfdir/%sname/pgbalancer.conf.sample
 install -m 755 bctl/bctl %buildroot%_bindir/
 rm -f %buildroot%_libdir/*.{a,la}
+# the daemon runs as %sname and cannot create this file in %_sysconfdir/%sname itself
+install -m 640 /dev/null %buildroot%_sysconfdir/%sname/pool_passwd
+install -Dpm 644 %SOURCE1 %buildroot%_unitdir/%sname.service
+install -Dpm 644 %SOURCE2 %buildroot%_sysconfdir/sysconfig/%sname
+install -Dpm 644 %SOURCE3 %buildroot%_tmpfilesdir/%sname.conf
 
 
 %pre
@@ -106,10 +114,20 @@ groupadd -r -f %sname >/dev/null 2>&1 ||:
 useradd -r -g %sname -d %_localstatedir/%sname -s /dev/null \
 	-c "pgBalancer daemon" %sname >/dev/null 2>&1 ||:
 
+%post
+%post_service %sname
+
+%preun
+%preun_service %sname
+
 %files
 %doc README.md
+%_unitdir/%sname.service
+%_tmpfilesdir/%sname.conf
+%config(noreplace) %_sysconfdir/sysconfig/%sname
 %dir %_sysconfdir/%sname
-%config(noreplace) %_sysconfdir/%sname/*
+%config(noreplace) %_sysconfdir/%sname/*.sample
+%config(noreplace) %attr(640,root,%sname) %_sysconfdir/%sname/pool_passwd
 %attr(750,%sname,%sname) %dir %_logdir/%sname
 %attr(750,%sname,%sname) %dir %_runtimedir/%sname
 %attr(750,%sname,%sname) %dir %_localstatedir/%sname
@@ -118,6 +136,16 @@ useradd -r -g %sname -d %_localstatedir/%sname -s /dev/null \
 
 
 %changelog
+* Tue Dec 22 2026 antioff <nobody@altlinux.org> 1.0.0-alt3
+- REST API listens on 127.0.0.1 by default (it has no authentication);
+  address and port: PGBALANCER_REST_HOST, PGBALANCER_REST_PORT in
+  /etc/sysconfig/pgbalancer
+- add pgbalancer.service and tmpfiles.d entry for /run/pgbalancer
+- add empty pool_passwd: the service user cannot create it
+- fix the disabled PCP child running on as a second main process: it started
+  a second REST API server, and the service failed at random on startup
+- stop the REST API process together with the service, restart it after a crash
+
 * Fri Dec 18 2026 antioff <nobody@altlinux.org> 1.0.0-alt2
 - p11 only: drop p10 _FORTIFY_SOURCE switch, use libpq5-NN-devel
 - variants: postgresql17, postgresql18, postgresql18-1C, postgrespro-1c-18

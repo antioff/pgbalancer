@@ -8,7 +8,11 @@
  *
  *-------------------------------------------------------------------------
  */
+#include <signal.h>
+#include <unistd.h>
+
 #include "pool.h"
+#include "utils/pool_signal.h"
 #include "utils/elog.h"
 
 /*
@@ -17,11 +21,30 @@
  */
 void pcp_main(int *fds)
 {
-	ereport(WARNING,
+	pid_t		parent = getppid();
+
+	ereport(LOG,
 			(errmsg("PCP protocol has been replaced with REST API"),
 			 errdetail("Use bctl utility to manage pgbalancer"),
 			 errhint("See documentation for bctl usage")));
-	/* Do nothing - PCP is disabled */
+
+	/*
+	 * PCP is disabled, but the caller does not expect a return: the child
+	 * would run on as a second main process with its own REST API server and
+	 * workers. Wait until the parent stops us (SIGUSR1: restart request).
+	 */
+	signal(SIGTERM, SIG_DFL);
+	signal(SIGINT, SIG_DFL);
+	signal(SIGQUIT, SIG_DFL);
+	signal(SIGUSR1, SIG_DFL);
+	signal(SIGUSR2, SIG_IGN);
+	signal(SIGHUP, SIG_IGN);
+	signal(SIGCHLD, SIG_DFL);
+	POOL_SETMASK(&UnBlockSig);
+
+	while (getppid() == parent)
+		sleep(5);
+	_exit(0);
 }
 
 /*

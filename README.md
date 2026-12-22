@@ -22,10 +22,13 @@ pgbalancer это молодой форк pgpool-II: пул соединений
 **Перед рабочим применением учтите состояние версии 1.0.0** (проверено по
 исходному коду):
 
-- REST API слушает порт 8080 на всех адресах, порт в коде задан жёстко, проверка
-  входа выключена. **Закройте 8080 межсетевым экраном**: через него можно
-  остановить программу;
-- из команд `bctl` по-настоящему работают `status`, `nodes` и `stop`. Остальные
+- у REST API нет проверки входа: через него видно состояние серверов и можно
+  выключить само управление. Поэтому в
+  нашем пакете (с `alt3`) он слушает только `127.0.0.1:8080`; в исходной программе
+  и в `alt2` он открыт на всех адресах;
+- из команд `bctl` по-настоящему работают `status` и `nodes`. `bctl stop`
+  выключает только REST API, а не саму программу: останавливайте её через
+  `systemctl stop pgbalancer`. Остальные
   (`reload`, `logrotate`, `nodes-attach`, `nodes-detach`, `nodes-recovery`,
   `nodes-promote`, `watchdog-*`, `cache`, `processes`, `health`) возвращают
   готовый текст и ничего не делают;
@@ -50,8 +53,8 @@ apt-get update && apt-get install postgresql18-pgbalancer
 
 ```bash
 cd /etc/pgbalancer
-cp pgbalancer.conf.sample pgbalancer.conf
-cp pool_hba.conf.sample pool_hba.conf
+install -m 640 -g pgbalancer pgbalancer.conf.sample pgbalancer.conf
+install -m 640 -g pgbalancer pool_hba.conf.sample pool_hba.conf
 ```
 
 Главное в `pgbalancer.conf`:
@@ -63,50 +66,62 @@ cp pool_hba.conf.sample pool_hba.conf
 | `backend_hostname0`, `backend_port0`, `backend_weight0` | нет | первый сервер; второй с цифрой 1 |
 | `num_init_children` | 32 | сколько клиентов одновременно |
 | `load_balance_mode` | `on` | делить чтение между серверами |
-| `sr_check_user` | пусто | пользователь для проверки репликации |
+| `sr_check_user`, `sr_check_password` | пусто | пользователь PostgreSQL для проверки репликации. Без него `bctl` начинает отвечать только через несколько минут после запуска |
 | `health_check_period` | 0 | проверка серверов, секунды; 0 выключена |
 | `pid_file_name` | `/var/run/pgbalancer/pgbalancer.pid` | файл PID |
 
-Службы systemd в пакете нет, а каталог `/var/run/pgbalancer` после перезагрузки
-пропадает. Чтобы он создавался сам, добавьте (от root):
+Параметры службы лежат в `/etc/sysconfig/pgbalancer`:
 
-```bash
-echo 'd /run/pgbalancer 0750 pgbalancer pgbalancer -' > /etc/tmpfiles.d/pgbalancer.conf
-systemd-tmpfiles --create /etc/tmpfiles.d/pgbalancer.conf
-```
+| Параметр | По умолчанию | Что задаёт |
+|---|---|---|
+| `PGBALANCER_REST_HOST` | `127.0.0.1` | адрес REST API; `0.0.0.0` открывает его всем |
+| `PGBALANCER_REST_PORT` | 8080 | порт REST API |
+| `OPTS` | пусто | дополнительные ключи запуска |
+
+Открывая REST API для других машин, ограничьте доступ к порту межсетевым экраном.
+
+Файл паролей `pool_passwd` пакет ставит пустым, запись в него добавляет от root
+`pg_md5 -m -u ПОЛЬЗОВАТЕЛЬ -p -f /etc/pgbalancer/pgbalancer.conf`. Если файл уже
+есть, он остаётся прежним (рядом появится `pool_passwd.rpmnew`); службе нужно право читать его (группа `pgbalancer`).
+
+Рабочие `pgbalancer.conf` и `pool_hba.conf` пакет не создаёт и при обновлении не
+трогает. Файл `/etc/sysconfig/pgbalancer` с вашими правками тоже сохраняется.
 
 ### Как пользоваться
 
-Запуск на переднем плане от пользователя `pgbalancer` (от root):
+После настройки включить службу (от root):
 
 ```bash
-runuser -u pgbalancer -- pgbalancer -n -f /etc/pgbalancer/pgbalancer.conf -a /etc/pgbalancer/pool_hba.conf
+systemctl enable --now pgbalancer
 ```
 
-Приложение подключают к порту 9999. Настройки перечитывают командой
-`pgbalancer reload`, а не `bctl reload`.
+Сама после установки служба не включается, а без `pgbalancer.conf` не
+запускается. Приложение подключают к порту 9999. Настройки перечитывают командой
+`systemctl reload pgbalancer`, а не `bctl reload`.
+
+Если в `/etc/systemd/system/pgbalancer.service` уже лежит своя служба, она важнее
+службы из пакета. Чтобы перейти на службу из пакета (от root):
+
+```bash
+systemctl disable --now pgbalancer
+rm /etc/systemd/system/pgbalancer.service
+systemctl daemon-reload && systemctl enable --now pgbalancer
+```
 
 ### Примеры
 
-Своя служба, файл `/etc/systemd/system/pgbalancer.service`:
-
-```ini
-[Unit]
-Description=pgbalancer
-After=network.target
-
-[Service]
-User=pgbalancer
-RuntimeDirectory=pgbalancer
-ExecStart=/usr/bin/pgbalancer -n -f /etc/pgbalancer/pgbalancer.conf -a /etc/pgbalancer/pool_hba.conf
-ExecReload=/usr/bin/pgbalancer -f /etc/pgbalancer/pgbalancer.conf reload
-
-[Install]
-WantedBy=multi-user.target
-```
+Другой порт REST API: в `/etc/sysconfig/pgbalancer` записать
+`PGBALANCER_REST_PORT=8090`, затем (от root):
 
 ```bash
-systemctl daemon-reload && systemctl enable --now pgbalancer
+systemctl restart pgbalancer
+bctl -p 8090 status
+```
+
+Запуск на переднем плане для отладки (от root):
+
+```bash
+runuser -u pgbalancer -- pgbalancer -n -f /etc/pgbalancer/pgbalancer.conf -a /etc/pgbalancer/pool_hba.conf
 ```
 
 Проверить, что запросы проходят:
@@ -122,15 +137,21 @@ psql -h localhost -p 9999 -U postgres -c 'SELECT inet_server_addr()'
 | состояние | `bctl status` |
 | серверы таблицей | `bctl -t nodes` |
 | то же в JSON | `bctl -j nodes` |
-| перечитать настройки (от root) | `runuser -u pgbalancer -- pgbalancer -f /etc/pgbalancer/pgbalancer.conf reload` |
-| остановить (от root) | `runuser -u pgbalancer -- pgbalancer -f /etc/pgbalancer/pgbalancer.conf -m fast stop` |
-| открыт ли порт API | `ss -ltnp \| grep 8080` |
+| состояние службы | `systemctl status pgbalancer` |
+| журнал | `journalctl -u pgbalancer -e` |
+| перечитать настройки (от root) | `systemctl reload pgbalancer` |
+| перезапустить (от root) | `systemctl restart pgbalancer` |
+| остановить (от root) | `systemctl stop pgbalancer` |
+| на каком адресе REST API | `ss -ltnp \| grep 8080` |
 
 ### Что проверено
 
 Файлы, параметры по умолчанию и ключи сверены с пакетом, поведение REST API с
-исходным кодом. Служба из примера и работа с настоящими серверами не
-проверялись.
+исходным кодом. В виртуальной машине 22.12.2026 проверен `postgresql18-pgbalancer`
+с одним сервером PostgreSQL 18: чистая установка, обновление с `alt2` при своей
+службе и своих настройках, запуск, перезапуск и остановка службы, запрос через
+порт 9999, `bctl status` и `bctl nodes`. Остальные варианты только собраны.
+Несколько серверов, переключение и нагрузка не проверялись.
 
 ## Что внутри
 
@@ -138,6 +159,7 @@ psql -h localhost -p 9999 -U postgres -c 'SELECT inet_server_addr()'
 |---|---|
 | `pgbalancer.spec` | spec; `@pgver@` подставляет gear (specsubst) из тега варианта |
 | `pgBalancer/` | исходники апстрима (ветка `upstream`, тег `v<версия>`) с нашими правками в `main` (идут в патч) |
+| `pgbalancer.service`, `.sysconfig`, `.tmpfiles` | служба, её параметры, каталог `/run/pgbalancer` |
 | `.gear/rules` | tar из тега `v@version@`, патч между ним и `main`, specsubst `pgver` |
 | `.gear/variants` | варианты сборки для `build-gear.sh` |
 | `.gear/tags/list` | сохранённые теги апстрима (`gear-store-tags`) |
@@ -145,7 +167,12 @@ psql -h localhost -p 9999 -U postgres -c 'SELECT inet_server_addr()'
 | `pgpro_repo.sh` | подключает репозиторий Postgres Pro 1C 18 на целевой системе (запуск от root) |
 
 Наши правки апстрима (в патче): `bctl/bctl.c` (приведение типа
-`CURLOPT_WRITEFUNCTION`), `configure.ac` (сборка `bctl/Makefile`).
+`CURLOPT_WRITEFUNCTION`), `configure.ac` (сборка `bctl/Makefile`),
+`src/rest_api/pgbalancer_rest_api.c` (адрес по умолчанию `127.0.0.1`, переменные
+`PGBALANCER_REST_HOST` и `PGBALANCER_REST_PORT`), `src/pcp_con/pcp_stubs.c` и
+`src/main/pgbalancer_main.c` (отключённый процесс PCP продолжал работу как второй
+главный процесс и запускал второй REST API, отчего программа иногда падала при
+старте; REST API теперь останавливается вместе со службой).
 В spec: `-D_FORTIFY_SOURCE=3` вместо 2 в `bctl` (как в optflags p11),
 LTO выключено (в апстриме `pcp_worker_wakeup_request` объявлена в
 `recovery.c` переменной, а в `pcp_stubs.c` функцией), сборка в один поток
@@ -171,8 +198,8 @@ VARIANTS="postgresql18" ~/aflinux/git/RPM/build-gear.sh pgbalancer   # толь�
 
 ```bash
 cd ~/aflinux/git/RPM/pgbalancer
-gear-create-tag -n postgresql18-1.0.0-alt2 -s pgver=postgresql18
-gear -t postgresql18-1.0.0-alt2 --hasher -- hsh --apt-config=$HOME/apt/apt.conf.p11.x86_64 --no-sisyphus-check ~/hasher_p11
+gear-create-tag -n postgresql18-1.0.0-alt3 -s pgver=postgresql18
+gear -t postgresql18-1.0.0-alt3 --hasher -- hsh --apt-config=$HOME/apt/apt.conf.p11.x86_64 --no-sisyphus-check ~/hasher_p11
 ```
 
 ## Обновление

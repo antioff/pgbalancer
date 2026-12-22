@@ -1,0 +1,18 @@
+[Unit]
+Description=pgbalancer: PostgreSQL connection pooler and load balancer
+After=network.target postgresql.service
+# The package ships only samples: copy pgbalancer.conf.sample first
+AssertPathExists=/etc/pgbalancer/pgbalancer.conf
+
+[Service]
+User=pgbalancer
+Group=pgbalancer
+EnvironmentFile=-/etc/sysconfig/pgbalancer
+ExecStart=/usr/bin/pgbalancer -n -f /etc/pgbalancer/pgbalancer.conf -a /etc/pgbalancer/pool_hba.conf $OPTS
+ExecStop=/usr/bin/pgbalancer -f /etc/pgbalancer/pgbalancer.conf -m fast stop
+ExecReload=/usr/bin/pgbalancer -f /etc/pgbalancer/pgbalancer.conf reload
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

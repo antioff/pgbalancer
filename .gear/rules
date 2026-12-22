@@ -2,3 +2,6 @@
 specsubst: pgver
 tar: v@version@:pgBalancer name=pgbalancer-@version@
 diff: v@version@:pgBalancer pgBalancer name=pgbalancer-@version@-@release@.patch
+copy: pgbalancer.service
+copy: pgbalancer.sysconfig
+copy: pgbalancer.tmpfiles
