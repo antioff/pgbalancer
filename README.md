@@ -11,6 +11,127 @@ pgbalancer (github.com/pgElephant/pgBalancer): пул соединений и б
 | `postgresql18-1C` | `postgresql18-1C-pgbalancer` | PostgreSQL 18 для 1С из p11 (postgresql18-1C) |
 | `postgrespro-1c-18` | `postgrespro-1c-18-pgbalancer` | Postgres Pro 1C 18 (repo.postgrespro.ru) |
 
+## Описание программы
+
+### Что это и для чего
+
+pgbalancer это молодой форк pgpool-II: пул соединений и распределение запросов
+между серверами PostgreSQL. Отличия от pgpool-II: утилита `bctl` и REST API
+вместо команд `pcp_*`.
+
+**Перед рабочим применением учтите состояние версии 1.0.0** (проверено по
+исходному коду):
+
+- REST API слушает порт 8080 на всех адресах, порт в коде задан жёстко, проверка
+  входа выключена. **Закройте 8080 межсетевым экраном**: через него можно
+  остановить программу;
+- из команд `bctl` по-настоящему работают `status`, `nodes` и `stop`. Остальные
+  (`reload`, `logrotate`, `nodes-attach`, `nodes-detach`, `nodes-recovery`,
+  `nodes-promote`, `watchdog-*`, `cache`, `processes`, `health`) возвращают
+  готовый текст и ничего не делают;
+- параметров `rest_api_*`, `ai_*`, `mqtt_*` из описания автора в разборе
+  настроек нет.
+
+Для работы под нагрузкой надёжнее pgpool-II (`pgpool-II-postgrespro`).
+
+### Установка
+
+От root, пакет под свой сервер PostgreSQL:
+
+```bash
+apt-get update && apt-get install postgresql18-pgbalancer
+```
+
+Вместе с pgpool-II для того же сервера пакет не ставится.
+
+### Настройка
+
+В `/etc/pgbalancer` лежат только образцы. Сделать из них рабочие файлы (от root):
+
+```bash
+cd /etc/pgbalancer
+cp pgbalancer.conf.sample pgbalancer.conf
+cp pool_hba.conf.sample pool_hba.conf
+```
+
+Главное в `pgbalancer.conf`:
+
+| Параметр | По умолчанию | Что задаёт |
+|---|---|---|
+| `listen_addresses` | `localhost` | где слушать |
+| `port` | 9999 | порт для приложений |
+| `backend_hostname0`, `backend_port0`, `backend_weight0` | нет | первый сервер; второй с цифрой 1 |
+| `num_init_children` | 32 | сколько клиентов одновременно |
+| `load_balance_mode` | `on` | делить чтение между серверами |
+| `sr_check_user` | пусто | пользователь для проверки репликации |
+| `health_check_period` | 0 | проверка серверов, секунды; 0 выключена |
+| `pid_file_name` | `/var/run/pgbalancer/pgbalancer.pid` | файл PID |
+
+Службы systemd в пакете нет, а каталог `/var/run/pgbalancer` после перезагрузки
+пропадает. Чтобы он создавался сам, добавьте (от root):
+
+```bash
+echo 'd /run/pgbalancer 0750 pgbalancer pgbalancer -' > /etc/tmpfiles.d/pgbalancer.conf
+systemd-tmpfiles --create /etc/tmpfiles.d/pgbalancer.conf
+```
+
+### Как пользоваться
+
+Запуск на переднем плане от пользователя `pgbalancer` (от root):
+
+```bash
+runuser -u pgbalancer -- pgbalancer -n -f /etc/pgbalancer/pgbalancer.conf -a /etc/pgbalancer/pool_hba.conf
+```
+
+Приложение подключают к порту 9999. Настройки перечитывают командой
+`pgbalancer reload`, а не `bctl reload`.
+
+### Примеры
+
+Своя служба, файл `/etc/systemd/system/pgbalancer.service`:
+
+```ini
+[Unit]
+Description=pgbalancer
+After=network.target
+
+[Service]
+User=pgbalancer
+RuntimeDirectory=pgbalancer
+ExecStart=/usr/bin/pgbalancer -n -f /etc/pgbalancer/pgbalancer.conf -a /etc/pgbalancer/pool_hba.conf
+ExecReload=/usr/bin/pgbalancer -f /etc/pgbalancer/pgbalancer.conf reload
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+systemctl daemon-reload && systemctl enable --now pgbalancer
+```
+
+Проверить, что запросы проходят:
+
+```bash
+psql -h localhost -p 9999 -U postgres -c 'SELECT inet_server_addr()'
+```
+
+### Быстрые команды
+
+| Задача | Команда |
+|---|---|
+| состояние | `bctl status` |
+| серверы таблицей | `bctl -t nodes` |
+| то же в JSON | `bctl -j nodes` |
+| перечитать настройки (от root) | `runuser -u pgbalancer -- pgbalancer -f /etc/pgbalancer/pgbalancer.conf reload` |
+| остановить (от root) | `runuser -u pgbalancer -- pgbalancer -f /etc/pgbalancer/pgbalancer.conf -m fast stop` |
+| открыт ли порт API | `ss -ltnp \| grep 8080` |
+
+### Что проверено
+
+Файлы, параметры по умолчанию и ключи сверены с пакетом, поведение REST API с
+исходным кодом. Служба из примера и работа с настоящими серверами не
+проверялись.
+
 ## Что внутри
 
 | Путь | Что это |
