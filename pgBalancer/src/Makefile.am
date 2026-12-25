@@ -1,6 +1,6 @@
 AUTOMAKE_OPTIONS = subdir-objects
 libs_dir = $(top_srcdir)/src/libs
-AM_CPPFLAGS = -D_GNU_SOURCE -I @PGSQL_INCLUDE_DIR@ -DMG_ENABLE_PACKED_FS=0
+AM_CPPFLAGS = -D_GNU_SOURCE -I @PGSQL_INCLUDE_DIR@
 bin_PROGRAMS = pgbalancer
 HEALTHCHECK_DEBUG=0
 
@@ -14,7 +14,6 @@ pgbalancer_SOURCES = main/main.c \
 	config/pool_config_variables.c \
 	pcp_con/recovery.c \
 	pcp_con/pcp_stubs.c \
-	rest_api/mongoose.c \
 	rest_api/pgbalancer_rest_api.c \
 	mqtt/pgbalancer_mqtt.c \
 	auth/md5.c \
@@ -99,7 +98,7 @@ pkgdata_DATA = sql/insert_lock.sql \
 # suggested by libtoolize
 #ACLOCAL_AMFLAGS = -I m4
 
-pgbalancer_LDADD = -L@PGSQL_LIB_DIR@ -lpq parser/libsql-parser.a \
+pgbalancer_LDADD = -L@PGSQL_LIB_DIR@ -lpq -lmongoose parser/libsql-parser.a \
 					parser/nodes.o \
 					watchdog/lib-watchdog.a \
 					-lpthread

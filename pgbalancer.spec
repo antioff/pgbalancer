@@ -16,7 +16,7 @@
 Name:           %PG_VER-%sname
 Summary:        Modern PostgreSQL %{PG_VER} connection pooler with REST API and YAML configuration
 Version:        1.0.0
-Release:        alt3
+Release:        alt4
 Packager:	antioff <nobody@altlinux.org>
 License:        MIT
 URL:            https://github.com/pgelephant/pgbalancer
@@ -35,6 +35,7 @@ BuildRequires:  libcurl-devel
 BuildRequires:  libjson-c-devel
 BuildRequires:  libpaho-mqtt-devel
 BuildRequires:  libyaml-devel
+BuildRequires:  libmongoose-devel
 BuildRequires:  flex bison
 %if %PG_PRO
 BuildRequires:  %PG_VER-devel
@@ -68,6 +69,9 @@ Features:
 
 %setup -q -n %sname-%version
 %autopatch -p1
+# system libmongoose from p11 instead of the bundled copy
+rm -f src/rest_api/mongoose.[ch]
+sed -i 's/"mongoose.h"/<mongoose.h>/' src/rest_api/pgbalancer_rest_api.c
 # upstream hardcodes -D_FORTIFY_SOURCE=2, p11 optflags use level 3
 sed -i 's/-D_FORTIFY_SOURCE=2/-D_FORTIFY_SOURCE=3/' bctl/Makefile.am
 
@@ -136,6 +140,9 @@ useradd -r -g %sname -d %_localstatedir/%sname -s /dev/null \
 
 
 %changelog
+* Fri Dec 25 2026 antioff <nobody@altlinux.org> 1.0.0-alt4
+- build with system libmongoose (7.24 in p11) instead of the bundled copy
+
 * Tue Dec 22 2026 antioff <nobody@altlinux.org> 1.0.0-alt3
 - REST API listens on 127.0.0.1 by default (it has no authentication);
   address and port: PGBALANCER_REST_HOST, PGBALANCER_REST_PORT in

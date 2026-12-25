@@ -151,6 +151,9 @@ psql -h localhost -p 9999 -U postgres -c 'SELECT inet_server_addr()'
 с одним сервером PostgreSQL 18: чистая установка, обновление с `alt2` при своей
 службе и своих настройках, запуск, перезапуск и остановка службы, запрос через
 порт 9999, `bctl status` и `bctl nodes`. Остальные варианты только собраны.
+25.12.2026 `postgresql17-pgbalancer` alt4 с системной libmongoose проверен в чистом
+chroot p11: запрос через порт 9999, REST API (`status`, `health/stats`, `nodes`,
+`auth/login`, ошибка 404), `bctl status`, остановка.
 Несколько серверов, переключение и нагрузка не проверялись.
 
 ## Что внутри
@@ -230,8 +233,10 @@ cd ~/aflinux/git/RPM/pgbalancer
 
 ## Что встроено и почему
 
-- `src/rest_api/mongoose.c`: встроенный HTTP-сервер Mongoose, в p11 нет
-  системной библиотеки mongoose; остаётся.
+- HTTP-сервер Mongoose для REST API: системная `libmongoose` из p11 (7.24).
+  Уровень журнала задаётся в коде: по умолчанию системная библиотека пишет о
+  каждом соединении. Встроенная копия (`src/rest_api/mongoose.*`, около 7.19) удаляется в
+  `%prep`.
 - `src/parser`: парсер SQL из PostgreSQL, как в pgpool-II, отдельно не
   поставляется; остаётся.
 - json-c, libcurl, paho-mqtt, OpenSSL, PAM, LDAP, libpq: системные.

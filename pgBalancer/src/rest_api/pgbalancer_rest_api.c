@@ -318,6 +318,7 @@ int pgbalancer_rest_api_init(int port) {
     
     fprintf(stderr, "[REST API] Initializing on port %d\n", rest_api_port);
     
+    mg_log_set(MG_LL_INFO);  /* system libmongoose logs every connection by default */
     mg_mgr_init(&mgr);
     
     char listen_addr[300];
